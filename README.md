@@ -355,3 +355,12 @@ life-frame/                               # 项目根目录 E:\life-frame
 
 使用项目内 life-frame/ venv，不使用 Conda。不要提交 venv、node_modules、dist、密钥、私人素材或缓存。修改 requirements.txt 后同步记录经过验证的版本快照；更新前端依赖时提交 pnpm-lock.yaml。生成客户端、OpenAPI 和迁移需在评审中说明生成方式，避免手工改动生成代码。
 
+
+
+## 前端工作台原型
+
+`apps/web/src/main.tsx` 挂载 `app/App.tsx`；`app/App.tsx` 实现素材上传、选择和移除、创作参数、原始素材预览与文案编辑；`app/studio.css` 提供三栏布局与移动端响应式样式。
+
+通过 `pnpm dev` 启动。支持本地文件拖放、照片／视频预览、旁白与发布文案分别编辑、复制和下载。素材仅在当前页面内存中保存，刷新后清除。生成按钮使用固定模板演示，未调用 AI、未剪辑或导出视频。
+
+Git 已初始化；现有骨架和前端工作台分开提交。提交前运行 `pnpm run build` 和 `git diff --check`。
