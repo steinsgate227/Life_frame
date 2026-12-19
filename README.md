@@ -182,11 +182,11 @@ Python 环境使用内置 venv，依赖使用 pip 与 requirements 文件管理�
 
 ### 骨架实施记录
 
-2026年12月9日：已建立 apps/web、services/backend、packages、contracts、infra 与测试目录；后端采用项目原有 Python 3.14 venv，暂以 requirements.txt 管理依赖，不生成 uv.lock。Web 当前仅有占位首页，后端提供健康检查。数据库、对象存储、FFmpeg 和正式业务功能仍待实施。启动方式见本 README。
+2026年12月9日：已建立 apps/web、services/backend、packages、contracts、infra 与测试目录；后端采用项目原有 Python 3.14 venv，暂以 requirements.txt 管理依赖，不生成 uv.lock。Web 已有工作台原型，后端提供健康检查。数据库、对象存储、FFmpeg 和正式业务功能仍待实施。启动方式见本 README。
 
 ## 架构图
 
-以下为目标架构。当前仅有 Web 占位页、API 健康检查与 Worker 入口，图中的业务链路尚待实现。
+以下为目标架构。当前仅有 Web 工作台原型、API 健康检查与 Worker 入口，图中的业务链路尚待实现。
 
 ```mermaid
 flowchart TD
@@ -235,7 +235,7 @@ life-frame/                               # 项目根目录 E:\life-frame
 │     │  │  ├─ lib/                       # 通用客户端工具
 │     │  │  ├─ styles/                    # 基础样式与设计变量
 │     │  │  └─ ui/                        # 通用视觉组件，例如按钮和弹窗
-│     │  └─ main.tsx                      # React 挂载入口，当前渲染占位首页
+│     │  └─ main.tsx                      # React 挂载入口，挂载创作工作台
 │     ├─ index.html                       # Vite HTML 入口，提供 root 挂载节点
 │     ├─ package.json                     # Web 依赖及 dev/build 命令
 │     └─ tsconfig.json                    # TypeScript 类型检查和 JSX 编译设置
@@ -331,7 +331,7 @@ life-frame/                               # 项目根目录 E:\life-frame
 
 ### 新成员上手
 
-先阅读本 README 的项目需求、项目目录与职责和环境启动章节。当前有占位 Web 首页、API 健康检查及 Worker 入口；业务模块、数据库迁移和完整基础服务仍待实现。团队尚未分配模块负责人。
+先阅读本 README 的项目需求、项目目录与职责和环境启动章节。当前有Web 创作工作台原型、API 健康检查及 Worker 入口；业务模块、数据库迁移和完整基础服务仍待实现。团队尚未分配模块负责人。
 
 ### 功能开发放在哪里
 
@@ -359,7 +359,19 @@ life-frame/                               # 项目根目录 E:\life-frame
 
 ## 前端工作台原型
 
-`apps/web/src/main.tsx` 挂载 `app/App.tsx`；`app/App.tsx` 实现素材上传、选择和移除、创作参数、原始素材预览与文案编辑；`app/studio.css` 提供三栏布局与移动端响应式样式。
+默认载入“山海之间”示例。首次导入会替换示例和示例文案，后续导入追加素材。在底部分镜序列拖动排序或用前移、后移按钮调整。照片按目标时长均分预览时间，视频按原时长播放。画幅只调整预览裁切。导出文案下载当前选中的文本。生成文案使用风格模板，尚未分析输入的创作要求。
+
+示例图片位于 `apps/web/public/demo/`，来自 Unsplash。原图标识如下，按编号对应本地文件。
+
+- [0.jpg](https://images.unsplash.com/photo-1473116763249-2faaef81ccda)
+- [2.jpg](https://images.unsplash.com/photo-1500375592092-40eb2168fd21)
+- [3.jpg](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8)
+- [4.jpg](https://images.unsplash.com/photo-1507525428034-b723cf961d3e)
+- [5.jpg](https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05)
+- [6.jpg](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b)
+- [7.jpg](https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1)
+
+`apps/web/src/main.tsx` 挂载 `app/App.tsx`；`app/App.tsx` 实现素材上传、选择和移除、创作参数、原始素材预览与文案编辑；`app/studio.css` 提供深色工作台、分镜序列与移动端响应式样式。
 
 通过 `pnpm dev` 启动。支持本地文件拖放、照片／视频预览、旁白与发布文案分别编辑、复制和下载。素材仅在当前页面内存中保存，刷新后清除。生成按钮使用固定模板演示，未调用 AI、未剪辑或导出视频。
 
