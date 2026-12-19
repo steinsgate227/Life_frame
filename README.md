@@ -23,7 +23,7 @@ python -m uvicorn lifeframe.main:app --reload
 
 另一个终端执行 `pnpm dev`。`pnpm run build` 检查前端构建。
 
-Node.js 和 pnpm 当前由 Codex 内置环境提供，普通 PowerShell 可能没有相应 PATH，需要单独确认；本次未全局安装。
+已独立安装 Node.js 24.24.0 和 pnpm 11.25.0，并配置用户 PATH。重新打开终端后，在项目根目录执行 pnpm dev；若 IDE 终端未更新 PATH，请重启 IDE。
 
 数据库和 Redis 的 Compose 配置位于 infra/compose.yaml。Docker 当前未发现，因此未启动服务。准备好 Docker 后复制 .env.example 为 .env，设置密码并运行 `docker compose --env-file .env -f infra/compose.yaml up -d`。数据库密码须同时体现在 DATABASE_URL 中。
 
@@ -364,3 +364,6 @@ life-frame/                               # 项目根目录 E:\life-frame
 通过 `pnpm dev` 启动。支持本地文件拖放、照片／视频预览、旁白与发布文案分别编辑、复制和下载。素材仅在当前页面内存中保存，刷新后清除。生成按钮使用固定模板演示，未调用 AI、未剪辑或导出视频。
 
 Git 已初始化；现有骨架和前端工作台分开提交。提交前运行 `pnpm run build` 和 `git diff --check`。
+
+
+前端启动辅助脚本 `start-web.ps1` 调用 PATH 中的 pnpm.cmd，不再依赖 Codex 内置运行环境；可选 -Build 执行构建。
