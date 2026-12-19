@@ -1,0 +1,33 @@
+# Life Frame backend dependencies
+# Python 3.14 (project venv).
+# Install: python -m pip install -r requirements.txt
+# Initial specification; exact versions will be locked after validation.
+# Install FFmpeg separately. PostgreSQL, Redis and object storage run separately.
+
+# API and validation
+fastapi
+uvicorn[standard]
+pydantic>=2,<3
+pydantic-settings
+
+# Database and migrations
+SQLAlchemy>=2,<3
+alembic
+psycopg[binary]
+pgvector
+
+# Background tasks and Redis client
+celery[redis]
+redis
+
+# Object storage and model API access
+boto3
+httpx
+
+# Media utilities
+numpy
+Pillow
+
+# Testing
+pytest
+pytest-asyncio
