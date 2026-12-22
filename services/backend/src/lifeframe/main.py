@@ -1,9 +1,22 @@
-"""HTTP 应用装配入口。业务接口后续通过各模块 router 注册。"""
+"""Life Frame API application entry point."""
+
 from fastapi import FastAPI
 
-app = FastAPI(title="Life Frame API", version="0.1.0")
+from lifeframe.modules.assets.router import router as assets_router
+from lifeframe.modules.projects.router import router as projects_router
+from lifeframe.db.init_db import init_db
 
-@app.get("/health")
-def health():
-    """仅表示 API 进程可响应，不检查数据库、队列或存储。"""
+app = FastAPI(title="Life Frame API", version="0.1.0")
+app.include_router(projects_router, prefix="/api/v1")
+app.include_router(assets_router, prefix="/api/v1")
+
+
+@app.on_event("startup")
+def initialize_development_database() -> None:
+    init_db()
+
+
+@app.get("/health", tags=["system"])
+def health() -> dict[str, str]:
+    """Report whether the API process is responding."""
     return {"status": "ok"}

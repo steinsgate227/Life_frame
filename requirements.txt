@@ -31,3 +31,4 @@ Pillow
 # Testing
 pytest
 pytest-asyncio
+python-multipart
