@@ -6,6 +6,7 @@
 
 # API and validation
 fastapi
+python-multipart
 uvicorn[standard]
 pydantic>=2,<3
 pydantic-settings
@@ -27,8 +28,8 @@ httpx
 # Media utilities
 numpy
 Pillow
+imageio-ffmpeg
 
 # Testing
 pytest
 pytest-asyncio
-python-multipart

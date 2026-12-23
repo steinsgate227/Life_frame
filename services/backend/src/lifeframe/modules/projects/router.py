@@ -2,6 +2,8 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
+from lifeframe.modules.assets.models import Asset
+from lifeframe.modules.projects.schemas import ProjectSave
 from sqlalchemy.orm import Session
 
 from lifeframe.db.session import get_db
@@ -30,4 +32,18 @@ def get_project(project_id: str, db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
+@router.put("/{project_id}", response_model=ProjectRead)
+def save_project(project_id: str, payload: ProjectSave, db: Session = Depends(get_db)):
+    project = get_project(project_id, db)
+    ids = set(db.scalars(select(Asset.id).where(Asset.project_id == project_id)))
+    order = payload.studio.order
+    if len(order) != len(ids) or set(order) != ids:
+        raise HTTPException(409, "素材列表已变化，请重新打开项目")
+    project.title = payload.title
+    project.intent = payload.intent
+    project.studio = payload.studio.model_dump()
+    db.commit()
     return project

@@ -1,6 +1,6 @@
 # Life Frame
 
-面向生活影像记录的 AI 创作平台。先做 Web，后续扩展 PC 与移动端。当前已建立可运行骨架，业务功能待实现。项目说明统一维护在本 README，代码中的必要注释保留。
+面向生活影像记录的 AI 创作平台。先做 Web，后续扩展 PC 与移动端。本地单用户版支持项目保存、素材管理、模板文案和无声 MP4 导出。项目说明统一维护在本 README，代码中的必要注释保留。
 
 ## 阅读导航
 
@@ -14,20 +14,11 @@
 
 项目根目录为 E:\life-frame。Python 使用原有 venv，解释器位于 E:\life-frame\life-frame\Scripts\python.exe，版本为 Python 3.14。
 
-在项目根目录执行：
+启动 Docker Desktop，等待引擎就绪，在项目根目录打开两个 PowerShell 窗口。首次准备环境执行 `.\life-frame\Scripts\python.exe -m pip install -r requirements.lock.txt` 和 pnpm install。
 
-```powershell
-.\life-frame\Scripts\Activate.ps1
-python -m uvicorn lifeframe.main:app --reload
-```
+第一个窗口执行 .\start-api.ps1，脚本启动本地 PostgreSQL、等待健康检查、执行 Alembic 迁移并启动 FastAPI。第二个窗口执行 pnpm dev。打开 [创作工作台](http://localhost:5173) 或 [接口文档](http://127.0.0.1:8000/docs)。各窗口按 Ctrl+C 结束对应进程，数据库可用 docker compose -f infra/compose.yaml stop postgres 停止。
 
-另一个终端执行 `pnpm dev`。`pnpm run build` 检查前端构建。
-
-已独立安装 Node.js 24.24.0 和 pnpm 11.25.0，并配置用户 PATH。重新打开终端后，在项目根目录执行 pnpm dev；若 IDE 终端未更新 PATH，请重启 IDE。
-
-数据库和 Redis 的 Compose 配置位于 infra/compose.yaml。Docker 当前未发现，因此未启动服务。准备好 Docker 后复制 .env.example 为 .env，设置密码并运行 `docker compose --env-file .env -f infra/compose.yaml up -d`。数据库密码须同时体现在 DATABASE_URL 中。
-
-对象存储服务、FFmpeg、数据库迁移与 pgvector 扩展启用尚待后续配置。当前健康接口只验证 API 运行，不代表外部服务就绪。Windows 上 Celery Worker 的运行方式需后续验证，生产任务进程优先使用 Linux 容器。
+默认使用本机 Compose 开发配置。指定 DATABASE_URL 后请自行确保对应数据库已启动，启动脚本会在该库执行迁移。项目数据保存在 PostgreSQL 卷中，原文件默认在 data/uploads，备份时两者都要保留。当前无账号隔离，仅供本机使用。FFmpeg 随 imageio-ffmpeg 安装，基础版无需 Redis。
 
 requirements.txt 是依赖输入；requirements.lock.txt 记录本次成功安装的版本快照。当前项目选用 venv，暂不创建 uv.lock。
 
@@ -35,7 +26,7 @@ requirements.txt 是依赖输入；requirements.lock.txt 记录本次成功安�
 
 版本：0.2  
 日期：2026年12月9日  
-阶段：基础骨架已建立，业务功能待实现  
+阶段：本地单用户基础版<br>
 项目位置：E:\life-frame
 
 ### 项目定位与目标
@@ -186,7 +177,7 @@ Python 环境使用内置 venv，依赖使用 pip 与 requirements 文件管理�
 
 ## 架构图
 
-以下为目标架构。当前仅有 Web 工作台原型、API 健康检查与 Worker 入口，图中的业务链路尚待实现。
+以下为目标架构。现阶段使用本地文件和同步渲染，模型、对象存储和任务队列尚未接通。
 
 ```mermaid
 flowchart TD
@@ -217,16 +208,22 @@ life-frame/                               # 项目根目录 E:\life-frame
 │     ├─ dist/                            # 前端构建产物，内部省略
 │     ├─ node_modules/                    # 前端依赖（内部省略）
 │     ├─ public/                          # 无需模块打包、按原文件提供的静态资源
+│     ├─ vite.config.ts                   # 开发环境 API 代理
 │     ├─ src/                             # 前端源码
-│     │  ├─ app/                          # 路由、全局 Provider 与布局
+│     │  ├─ app/                          # 工作台与接口调用
+│     │  │  ├─ api.ts                     # 项目、素材与导出请求
+│     │  │  ├─ App.tsx                    # 工作台交互
+│     │  │  └─ studio.css                 # 工作台布局和样式
 │     │  ├─ features/                     # 按业务划分的前端功能
 │     │  │  ├─ ai-assistant/              # AI 编辑建议、确认和应用
 │     │  │  ├─ assets/                    # 上传、素材详情与管理
+│     │  │  │  ├─ router.py、schemas.py、models.py  # 素材接口、校验与存储
 │     │  │  ├─ auth/                      # 登录与会话交互
 │     │  │  ├─ editor/                    # 时间轴、属性面板与编辑交互
 │     │  │  ├─ exports/                   # 提交导出与查看任务状态
 │     │  │  ├─ preview/                   # 播放器与预览控制
 │     │  │  ├─ projects/                  # 项目列表、创建与管理
+│     │  │  │  ├─ router.py、schemas.py、models.py  # 项目接口、校验与存储
 │     │  │  ├─ search/                    # 语义搜索与片段定位
 │     │  │  └─ story/                     # 创作意图、故事段落与分镜
 │     │  ├─ pages/                        # 页面组合层
@@ -272,8 +269,10 @@ life-frame/                               # 项目根目录 E:\life-frame
 │     ├─ src/                             # Python 源码根目录
 │     │  ├─ lifeframe/                    # 应用包
 │     │  │  ├─ core/                      # 全局配置、日志、错误和认证基础设施
+│     │  │  │  ├─ config.py    # 环境配置
 │     │  │  │  └─ __init__.py             # Python 包标记
 │     │  │  ├─ db/                        # 数据库连接、会话和 ORM 基类
+│     │  │  │  ├─ session.py   # SQLAlchemy 会话
 │     │  │  │  └─ __init__.py             # Python 包标记
 │     │  │  ├─ integrations/              # 外部服务适配层
 │     │  │  │  ├─ ai/                     # 模型供应商适配、超时和返回值转换
@@ -281,11 +280,13 @@ life-frame/                               # 项目根目录 E:\life-frame
 │     │  │  │  └─ storage/                # 对象存储的上传授权、下载和文件操作适配
 │     │  │  │     └─ __init__.py          # Python 包标记
 │     │  │  ├─ media/                     # FFmpeg 等媒体处理封装
+│     │  │  │  ├─ render.py    # FFmpeg 分镜合成
 │     │  │  │  └─ __init__.py             # Python 包标记
 │     │  │  ├─ modules/                   # 按业务划分的后端模块
 │     │  │  │  ├─ analysis/               # 素材分析流程、时间位置与模型运行记录
 │     │  │  │  │  └─ __init__.py          # Python 包标记
 │     │  │  │  ├─ assets/                 # 素材归属、存储引用和生命周期
+│     │  │  │  │  ├─ router.py、schemas.py、models.py  # 素材接口、校验与存储
 │     │  │  │  │  └─ __init__.py          # Python 包标记
 │     │  │  │  ├─ auth/                   # 用户身份与权限服务
 │     │  │  │  │  └─ __init__.py          # Python 包标记
@@ -296,10 +297,12 @@ life-frame/                               # 项目根目录 E:\life-frame
 │     │  │  │  ├─ jobs/                   # 持久任务状态、失败信息与重试管理
 │     │  │  │  │  └─ __init__.py          # Python 包标记
 │     │  │  │  ├─ projects/               # 项目元信息与素材关联
+│     │  │  │  │  ├─ router.py、schemas.py、models.py  # 项目接口、校验与存储
 │     │  │  │  │  └─ __init__.py          # Python 包标记
 │     │  │  │  ├─ search/                 # 授权范围内的语义检索和候选排序
 │     │  │  │  │  └─ __init__.py          # Python 包标记
 │     │  │  │  └─ stories/                # 创作意图与故事分镜规划
+│     │  │  │     ├─ router.py    # 文案生成、成片导出
 │     │  │  │     └─ __init__.py          # Python 包标记
 │     │  │  ├─ __init__.py                # Python 包标记
 │     │  │  ├─ main.py                    # FastAPI 装配入口，提供进程健康检查
@@ -313,6 +316,8 @@ life-frame/                               # 项目根目录 E:\life-frame
 │     └─ requirements.txt                 # 转向根 requirements.txt 的 pip 包含文件
 ├─ tests/                                 # 跨应用测试
 │  └─ e2e/                                # 从用户角度验证上传、创作到导出
+├─ alembic.ini                            # 数据库迁移配置
+├─ start-api.ps1                          # 启动本地数据库、迁移及 API
 ├─ .env.example                           # 环境变量模板（不含真实密钥）
 ├─ .gitignore                             # 排除依赖、venv、缓存和本地敏感配置
 ├─ README.md                              # 统一项目说明：需求、架构、目录职责、启动与协作
@@ -331,7 +336,7 @@ life-frame/                               # 项目根目录 E:\life-frame
 
 ### 新成员上手
 
-先阅读本 README 的项目需求、项目目录与职责和环境启动章节。当前有Web 创作工作台原型、API 健康检查及 Worker 入口；业务模块、数据库迁移和完整基础服务仍待实现。团队尚未分配模块负责人。
+先阅读本 README 的项目需求、项目目录与职责和环境启动章节。团队尚未分配模块负责人。
 
 ### 功能开发放在哪里
 
@@ -339,7 +344,7 @@ life-frame/                               # 项目根目录 E:\life-frame
 
 ### 接口与数据变更
 
-后端 schemas 定义请求响应，导出 OpenAPI 后更新客户端；客户端生成脚本尚待实现。改变契约时同时说明兼容性和前端迁移。剪辑格式由 contracts/timeline 管理，变更携带格式版本和共享样例。数据库变化通过 Alembic 迁移；迁移尚未初始化，初始化前不要把手工建表当作正式流程。
+后端 schemas 定义请求响应，导出 OpenAPI 后更新客户端；客户端生成脚本尚待实现。改变契约时同时说明兼容性和前端迁移。剪辑格式由 contracts/timeline 管理，变更携带格式版本和共享样例。数据库变化通过 Alembic 迁移；新增迁移后提交版本脚本。
 
 ### 提交与评审
 
@@ -359,9 +364,9 @@ life-frame/                               # 项目根目录 E:\life-frame
 
 ## 前端工作台原型
 
-默认载入“山海之间”示例。首次导入会替换示例和示例文案，后续导入追加素材。在底部分镜序列拖动排序或用前移、后移按钮调整。照片按目标时长均分预览时间，视频按原时长播放。画幅只调整预览裁切。导出文案下载当前选中的文本。生成文案使用风格模板，尚未分析输入的创作要求。
+默认载入“山海之间”示例。导入自己的照片或视频会替换示例并创建项目。支持 JPEG、PNG、WebP、MP4、MOV、WebM，单个文件上限 512 MB。点击顶部项目菜单可以新建或切换作品。拖动分镜排序，填写想法，选择风格后生成旁白和发布文案。修改后点击保存，刷新当前链接可以恢复项目。移除素材会删除本地副本。
 
-示例图片位于 `apps/web/public/demo/`，来自 Unsplash。原图标识如下，按编号对应本地文件。
+示例图片位于 apps/web/public/demo/，来自 Unsplash，按编号对应原图。
 
 - [0.jpg](https://images.unsplash.com/photo-1473116763249-2faaef81ccda)
 - [2.jpg](https://images.unsplash.com/photo-1500375592092-40eb2168fd21)
@@ -373,7 +378,7 @@ life-frame/                               # 项目根目录 E:\life-frame
 
 `apps/web/src/main.tsx` 挂载 `app/App.tsx`；`app/App.tsx` 实现素材上传、选择和移除、创作参数、原始素材预览与文案编辑；`app/studio.css` 提供深色工作台、分镜序列与移动端响应式样式。
 
-通过 `pnpm dev` 启动。支持本地文件拖放、照片／视频预览、旁白与发布文案分别编辑、复制和下载。素材仅在当前页面内存中保存，刷新后清除。生成按钮使用固定模板演示，未调用 AI、未剪辑或导出视频。
+文案由本地模板拼接用户原文、风格与素材数量，尚无 AI 内容理解。导出文案会下载当前文本。无声 MP4 最多使用 20 份素材，均分 30、60 或 90 秒，长视频从开头截取，短视频定格补足。画面等比缩放并补黑边，文案不会烧录成字幕。同步渲染超时为 180 秒。
 
 Git 已初始化；现有骨架和前端工作台分开提交。提交前运行 `pnpm run build` 和 `git diff --check`。
 

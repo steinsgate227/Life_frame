@@ -1,3 +1,4 @@
+import { base, request, type Project, type Asset, type Studio } from "./api";
 import { useEffect, useRef, useState } from "react";
 import {
   Aperture,
@@ -21,12 +22,12 @@ import {
   SlidersHorizontal,
   Captions,
   Video,
-  RotateCcw,
 } from "lucide-react";
 import "./studio.css";
 
-type Clip = { name: string; url: string; video: boolean };
+type Clip = { id: string; name: string; url: string; video: boolean };
 const demo: Clip[] = [7, 6, 5, 3, 2, 0, 4].map((id, i) => ({
+  id: String(id),
   name: [
     "湖上泛舟",
     "山谷远眺",
@@ -69,8 +70,7 @@ export default function App() {
   const picker = useRef<HTMLInputElement>(null),
     screen = useRef<HTMLDivElement>(null),
     video = useRef<HTMLVideoElement>(null);
-  const pool = useRef(new Set<string>()),
-    moving = useRef(-1);
+  const moving = useRef(-1);
   const current = clips[index],
     sample = current?.url.startsWith("/demo/"),
     text = drafts[tab];
@@ -83,10 +83,6 @@ export default function App() {
     if (index + 1 < clips.length) select(index + 1);
     else play(false);
   }
-  useEffect(
-    () => () => pool.current.forEach((url) => URL.revokeObjectURL(url)),
-    [],
-  );
   useEffect(() => {
     if (!msg) return;
     const id = setTimeout(() => notify(""), 3200);
@@ -98,44 +94,183 @@ export default function App() {
       return;
     }
     if (current?.video) {
+      if (video.current?.ended) video.current.currentTime = 0;
       video.current?.play().catch(() => play(false));
-      return;
     }
     const id = setTimeout(advance, delay);
     return () => clearTimeout(id);
   }, [playing, current, index, delay]);
   function replace(next: Clip[]) {
-    pool.current.forEach((url) => {
-      if (!next.some((c) => c.url === url)) {
-        URL.revokeObjectURL(url);
-        pool.current.delete(url);
-      }
-    });
     set(next);
     jump(0);
     show("全部");
   }
-  function upload(files: FileList) {
-    const added = Array.from(files)
-      .filter((f) => /^(image|video)\//.test(f.type))
-      .map((f) => {
-        const url = URL.createObjectURL(f);
-        pool.current.add(url);
-        return { url, name: f.name, video: f.type.startsWith("video/") };
-      });
-    if (!added.length) return notify("请选择照片或视频");
-    if (!clips.length || sample) {
-      replace(added);
+  const [project, setProject] = useState("");
+  const [projects, list] = useState<Project[]>([]);
+  const [busy, setBusy] = useState("");
+  const [dirty, mark] = useState(false);
+  const locked = useRef(false);
+
+  async function run(label: string, action: () => Promise<void>) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(label);
+    notify("");
+    play(false);
+    try {
+      await action();
+    } catch (e) {
+      notify(e instanceof TypeError ? "请先启动后端服务" : (e as Error).message);
+    } finally {
+      locked.current = false;
+      setBusy("");
+    }
+  }
+
+  function clip(id: string, a: Asset): Clip {
+    return { id: a.id, name: a.original_name, video: a.media_type === "video",
+      url: base + "/" + id + "/assets/" + a.id + "/content" };
+  }
+
+  function activate(id: string) {
+    setProject(id);
+    history.replaceState(null, "", location.pathname + (id ? "#" + id : ""));
+  }
+
+  async function load(id: string) {
+    if (dirty && !confirm("放弃尚未保存的修改？")) return;
+    if (!id) {
+      activate("");
+      replace([]);
       rename("未命名作品");
       write("");
       edit(["", ""]);
-      open(0);
+      time("30 秒");
+      choose("电影感");
+      aspect("16:9");
     } else {
-      set([...clips, ...added]);
-      jump(clips.length);
-      show("全部");
+      const [p, items] = await Promise.all([
+        request<Project>("/" + id), request<Asset[]>("/" + id + "/assets"),
+      ]);
+      const st = p.studio;
+      const position = (a: Asset) => st.order.includes(a.id) ? st.order.indexOf(a.id) : Infinity;
+      replace(items.sort((a,b) => position(a) - position(b)).map(a => clip(id, a)));
+      activate(id);
+      rename(p.title);
+      write(p.intent);
+      choose(st.style);
+      aspect(st.ratio);
+      time(st.duration + " 秒");
+      edit([st.narration, st.caption]);
     }
-    notify("已导入 " + added.length + " 份本地素材");
+    mark(false);
+    open(0);
+    switchTo(0);
+  }
+
+  useEffect(() => {
+    void run("读取项目…", async () => {
+      const all = await request<Project[]>("");
+      list(all);
+      const id = location.hash.slice(1);
+      if (all.some(p => p.id === id)) await load(id);
+    });
+  }, []);
+  useEffect(() => {
+    function warn(e: BeforeUnloadEvent) { e.preventDefault(); e.returnValue = true; }
+    if (dirty) window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  async function create() {
+    const p = await request<Project>("", "POST", {
+      title: sample && title === "山海之间" ? "未命名作品" : title.trim() || "未命名作品",
+      intent: sample && idea === prompt ? "" : idea
+    });
+    list(prev => [p, ...prev]);
+    activate(p.id);
+    if (sample) {
+      replace([]);
+      rename(p.title);
+      write(p.intent);
+      edit(["", ""]);
+      open(0);
+      mark(false);
+    }
+    return p.id;
+  }
+
+  async function persist(id = project, items = clips) {
+    if (!id) id = await create();
+    const p = await request<Project>("/" + id, "PUT", {
+      title: title.trim() || "未命名作品", intent: idea,
+      studio: { style, ratio, duration: parseInt(duration), order: items.map(c => c.id),
+        narration: drafts[0], caption: drafts[1] }
+    });
+    rename(p.title);
+    list(prev => prev.map(item => item.id === id ? p : item));
+    mark(false);
+  }
+
+  function upload(files: FileList) {
+    const batch = Array.from(files);
+    if (!batch.length) return;
+    void run("上传中…", async () => {
+      const id = project || await create();
+      const next = sample ? [] : [...clips];
+      const start = next.length;
+      for (const [i, file] of batch.entries()) {
+        setBusy("上传 " + (i + 1) + " / " + batch.length);
+        const body = new FormData();
+        body.append("file", file);
+        const a = await request<Asset>("/" + id + "/assets", "POST", body);
+        next.push(clip(id, a));
+        set([...next]);
+        jump(start);
+        show("全部");
+      }
+      if (sample) {
+        const p = await request<Project>("/" + id);
+        await request("/" + id, "PUT", { ...p, studio: { ...p.studio, ratio, style,
+          duration: parseInt(duration), order: next.map(c => c.id) } });
+      } else await persist(id, next);
+      notify("已上传 " + batch.length + " 份素材");
+    });
+  }
+
+  function remove(c: Clip) {
+    if (project && !confirm("从项目和本地存储中删除「" + c.name + "」？")) return;
+    void run("移除中…", async () => {
+      if (project) await request("/" + project + "/assets/" + c.id, "DELETE");
+      const next = clips.filter(x => x !== c);
+      replace(next);
+      select(Math.max(0, next.indexOf(current)));
+    });
+  }
+
+  function generate() {
+    if (!project || !idea.trim() || !clips.length) return notify("请导入自己的素材并填写创作想法");
+    if (drafts.some(Boolean) && !confirm("重新生成会替换两份文案，继续吗？")) return;
+    void run("生成草稿…", async () => {
+      await persist();
+      const st = await request<Studio>("/" + project + "/draft", "POST");
+      edit([st.narration, st.caption]);
+      open(1);
+      switchTo(0);
+      notify("已生成并保存草稿");
+    });
+  }
+
+  function renderVideo() {
+    void run("正在导出无声视频…", async () => {
+      await persist();
+      const blob = await request<Blob>("/" + project + "/export", "POST");
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = title + ".mp4";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
   }
   function move(from: number, to: number) {
     if (!clips[from] || !clips[to]) return;
@@ -143,32 +278,7 @@ export default function App() {
     next.splice(to, 0, next.splice(from, 1)[0]);
     set(next);
     jump(to);
-  }
-  function generate() {
-    if (!idea.trim() || !clips.length)
-      return notify("请添加素材并填写创作想法");
-    if (drafts.some(Boolean) && !confirm("用演示文案替换现有的两份文案？"))
-      return;
-    const line =
-      style === "轻快"
-        ? "今天的好心情，从按下快门开始。"
-        : style === "纪实"
-          ? "回看这些画面，才发现那一天留下了这么多细节。"
-          : style === "治愈"
-            ? "让时间慢一点，再慢一点。"
-            : "镜头亮起来的那一刻，故事就开始了。";
-    edit([
-      line +
-        "\n\n" +
-        (sample
-          ? "船头轻轻划开湖面。等雾从山谷里散去，我们又听到了远处的海浪。"
-          : "有些瞬间，回头看才知道有多珍贵。") +
-        "\n\n把这一刻，留给以后。",
-      title + "｜" + line + "\n\n#生活记录 #" + style,
-    ]);
-    open(1);
-    switchTo(0);
-    notify("已生成模板示例，未调用 AI 或剪辑视频");
+    mark(true);
   }
   function save() {
     if (!text.trim()) {
@@ -190,34 +300,49 @@ export default function App() {
         hidden
         multiple
         type="file"
-        accept="image/*,video/*"
+        accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"
         onChange={(e) => {
           if (e.target.files) upload(e.target.files);
           e.target.value = "";
         }}
       />
-      <header>
+      <header inert={!!busy}>
         <strong>
           <Aperture />
           Life Frame
         </strong>
+        <select className="projects" aria-label="切换项目" value={project || "local"}
+          onChange={e => {
+            const id = e.target.value;
+            void run("打开项目…", () => load(id));
+          }}>
+          {!project && <option value="local" disabled>{sample ? "示例项目" : "新作品"}</option>}
+          <option value="">＋ 新建作品</option>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.title} · {p.id.slice(0,4)}</option>)}
+        </select>
         <label className="name">
           <input
-            aria-label="作品名称"
+            aria-label="作品名称" maxLength={160}
             value={title}
-            onChange={(e) => rename(e.target.value)}
+            onChange={(e) => { rename(e.target.value); mark(true); }}
             style={{
               width: Math.max(5, Math.min(16, title.length + 1)) + "em",
             }}
           />
           <Pencil />
         </label>
+        <button className="store" disabled={!!sample} onClick={() => run("保存中…", async () => {
+          await persist();
+          notify("项目已保存");
+        })}>保存{dirty && !sample ? " *" : ""}</button>
         <button className="download" onClick={save}>
           <Download />
           导出文案
         </button>
+        <button className="movie" disabled={!project || !clips.length} onClick={renderVideo}
+          title="均分时长，导出无声 MP4">导出 MP4</button>
       </header>
-      <main>
+      <main inert={!!busy}>
         <aside
           onDragOver={(e) => {
             e.preventDefault();
@@ -242,7 +367,7 @@ export default function App() {
             导入素材
           </button>
           <p>
-            {sample ? "导入照片或视频后替换示例" : "拖放到此处 · 刷新后清除"}
+            {sample ? "导入照片或视频后替换示例" : "拖放上传 · 单个文件 ≤ 512 MB"}
           </p>
           <nav>
             {["全部", "照片", "视频"].map((f, i) => (
@@ -269,11 +394,7 @@ export default function App() {
                   <button
                     className="remove"
                     aria-label={"移除" + c.name}
-                    onClick={() => {
-                      const next = clips.filter((x) => x !== c);
-                      replace(next);
-                      select(Math.max(0, next.indexOf(current)));
-                    }}
+                    onClick={() => remove(c)}
                   >
                     <X />
                   </button>
@@ -285,18 +406,6 @@ export default function App() {
           {!clips.some(
             (c) => filter === "全部" || filter === (c.video ? "视频" : "照片"),
           ) && <p>暂无匹配素材</p>}
-          {!clips.length && (
-            <button
-              onClick={() => {
-                replace(demo);
-                write(prompt);
-                rename("山海之间");
-              }}
-            >
-              <RotateCcw />
-              载入示例
-            </button>
-          )}
         </aside>
         <section>
           <div className="bar">
@@ -305,7 +414,7 @@ export default function App() {
             <select
               aria-label="画幅"
               value={ratio}
-              onChange={(e) => aspect(e.target.value)}
+              onChange={(e) => { aspect(e.target.value); mark(true); }}
             >
               {["16:9", "9:16", "1:1"].map((r) => (
                 <option key={r}>{r}</option>
@@ -334,7 +443,6 @@ export default function App() {
                     onPause={(e) => {
                       if (!e.currentTarget.ended) play(false);
                     }}
-                    onEnded={advance}
                   />
                 ) : (
                   <Media clip={current} />
@@ -402,8 +510,8 @@ export default function App() {
                   aria-label="创作想法"
                   maxLength={500}
                   value={idea}
-                  onChange={(e) => write(e.target.value)}
-                  placeholder="描述想保留的瞬间、情绪和节奏…"
+                  onChange={(e) => { write(e.target.value); mark(true); }}
+                  placeholder="用自己的话写下经历，作为旁白正文…"
                 />
                 <small>{idea.length} / 500</small>
               </div>
@@ -419,7 +527,7 @@ export default function App() {
                         ")",
                     }}
                     className={v === style ? "active" : ""}
-                    onClick={() => choose(v)}
+                    onClick={() => { choose(v); mark(true); }}
                   >
                     {v}
                     {v === style && <Check />}
@@ -432,7 +540,7 @@ export default function App() {
                   <button
                     key={d}
                     className={duration === d ? "on" : ""}
-                    onClick={() => time(d)}
+                    onClick={() => { time(d); mark(true); }}
                   >
                     {d}
                   </button>
@@ -442,7 +550,7 @@ export default function App() {
                 <Sparkles />
                 生成文案草稿
               </button>
-              <p>模板演示 · 暂未接入 AI 剪辑</p>
+              <p>本地模板 · 导出均分时长，无声无字幕</p>
             </>
           ) : (
             <>
@@ -460,12 +568,10 @@ export default function App() {
               </div>
               <textarea
                 className="editor"
-                aria-label="编辑文案"
+                aria-label="编辑文案" maxLength={20000}
                 value={text}
                 placeholder="在此输入文案…"
-                onChange={(e) =>
-                  edit(drafts.map((v, i) => (i === tab ? e.target.value : v)))
-                }
+                onChange={(e) => { edit(drafts.map((v, i) => (i === tab ? e.target.value : v))); mark(true); }}
               />
               <button
                 className="generate"
@@ -482,7 +588,7 @@ export default function App() {
                 <Copy />
                 复制当前文案
               </button>
-              <p>文案仅保存在当前页面</p>
+              <p>修改后点击顶部保存</p>
             </>
           )}
         </aside>
@@ -528,7 +634,7 @@ export default function App() {
           </div>
         </footer>
       </main>
-      {msg && <output>{msg}</output>}
+      {(busy || msg) && <output>{busy || msg}</output>}
     </>
   );
 }
