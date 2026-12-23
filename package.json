@@ -2,7 +2,8 @@
   "name": "life-frame",
   "private": true,
   "scripts": {
-    "dev": "pnpm --filter @life-frame/web dev",
+    "dev": "\".\\life-frame\\Scripts\\python.exe\" -X utf8 run.py",
+    "dev:web": "pnpm --filter @life-frame/web dev",
     "build": "pnpm --filter @life-frame/web build"
   },
   "packageManager": "pnpm@11.25.0"

@@ -14,9 +14,9 @@
 
 项目根目录为 E:\life-frame。Python 使用原有 venv，解释器位于 E:\life-frame\life-frame\Scripts\python.exe，版本为 Python 3.14。
 
-启动 Docker Desktop，等待引擎就绪，在项目根目录打开两个 PowerShell 窗口。首次准备环境执行 `.\life-frame\Scripts\python.exe -m pip install -r requirements.lock.txt` 和 pnpm install。
+在 PyCharm 中打开根目录的 run.py，右键选择运行。也可以在项目根目录执行 pnpm dev。两种方式都会复用已经运行的服务，按需启动 Docker Desktop、本地 PostgreSQL、数据库迁移、FastAPI 和 Vite，随后自动打开 [创作工作台](http://localhost:5173)。[接口文档](http://127.0.0.1:8000/docs) 可单独访问。
 
-第一个窗口执行 .\start-api.ps1，脚本启动本地 PostgreSQL、等待健康检查、执行 Alembic 迁移并启动 FastAPI。第二个窗口执行 pnpm dev。打开 [创作工作台](http://localhost:5173) 或 [接口文档](http://127.0.0.1:8000/docs)。各窗口按 Ctrl+C 结束对应进程，数据库可用 docker compose -f infra/compose.yaml stop postgres 停止。
+首次配置需安装 Docker Desktop、Node.js 和 pnpm，建立上面所述的虚拟环境，执行 .\life-frame\Scripts\python.exe -m pip install -r requirements.lock.txt 和 pnpm install。单独开发前端用 pnpm run dev:web，单独启动后端用 .\start-api.ps1。按 Ctrl+C 停止本次启动的前后端。已运行的服务和数据库继续保留。
 
 默认使用本机 Compose 开发配置。指定 DATABASE_URL 后请自行确保对应数据库已启动，启动脚本会在该库执行迁移。项目数据保存在 PostgreSQL 卷中，原文件默认在 data/uploads，备份时两者都要保留。当前无账号隔离，仅供本机使用。FFmpeg 随 imageio-ffmpeg 安装，基础版无需 Redis。
 
@@ -317,6 +317,7 @@ life-frame/                               # 项目根目录 E:\life-frame
 ├─ tests/                                 # 跨应用测试
 │  └─ e2e/                                # 从用户角度验证上传、创作到导出
 ├─ alembic.ini                            # 数据库迁移配置
+├─ run.py                                 # IDE 一键启动本地工作台和后端
 ├─ start-api.ps1                          # 启动本地数据库、迁移及 API
 ├─ .env.example                           # 环境变量模板（不含真实密钥）
 ├─ .gitignore                             # 排除依赖、venv、缓存和本地敏感配置
